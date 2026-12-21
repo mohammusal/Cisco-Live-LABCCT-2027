@@ -51,7 +51,8 @@ def _fail(response: httpx.Response) -> dict:
     if response.status_code == 401:
         return {"error": "HTTP 401: Webex rejected ACCESS_TOKEN. Verify it is a fresh REST Personal Access Token."}
     if response.status_code == 403:
-        return {"error": "HTTP 403: Token lacks WxCC config scope (cjp:config_read / cjp:config_write)."}
+        detail = response.text.strip()[:250]
+        return {"error": f"HTTP 403: WxCC rejected request (check cjp:config_read / cjp:config_write and admin permissions). {detail}"}
     if response.status_code == 404:
         return {"error": "HTTP 404: Requested WxCC resource ID was not found in this organization."}
     if response.status_code == 429:
@@ -137,6 +138,19 @@ async def list_agents(limit: int = 100) -> dict:
     return {"count": len(agents), "agents": agents}
 
 
+async def _get_user(http: httpx.AsyncClient, user_id: str) -> tuple[dict | None, httpx.Response]:
+    """Fetch a WxCC user by id, falling back to /v2/user if v1 /user/{id} is unauthorized."""
+    r = await http.get(f"{ORG}/user/{user_id}", headers=HEADERS)
+    if r.status_code == 200:
+        return r.json(), r
+    r2 = await http.get(f"{ORG}/v2/user", headers=HEADERS, params={"pageSize": 100})
+    if r2.status_code == 200:
+        for u in r2.json().get("data", []):
+            if u.get("id") == user_id:
+                return u, r2
+    return None, r
+
+
 # --- Server-Side Elicitation Resolvers ---
 
 
@@ -169,10 +183,11 @@ async def confirm_reskill_agent(user_id: str, skill_profile_id: str) -> Elicit[C
     agent_label, profile_label = user_id, skill_profile_id
     try:
         async with httpx.AsyncClient(timeout=10) as http:
-            ur = await http.get(f"{ORG}/user/{user_id}", headers=HEADERS)
-            if ur.status_code == 200:
-                u = ur.json()
-                agent_label = u.get("email") or f"{u.get('firstName', '')} {u.get('lastName', '')}".strip() or user_id
+            u, _ = await _get_user(http, user_id)
+            if u:
+                name = f"{u.get('firstName', '')} {u.get('lastName', '')}".strip()
+                email = u.get("email")
+                agent_label = f"{name} ({email})" if name and email else (email or name or user_id)
             pr = await http.get(f"{ORG}/skill-profile/{skill_profile_id}", headers=HEADERS)
             if pr.status_code == 200 and pr.json().get("name"):
                 profile_label = f"{pr.json()['name']} ({skill_profile_id[:8]}...)"
@@ -224,7 +239,7 @@ async def add_skill_to_profile(
                 profile["activeSkills"] = active_skills
 
                 r = await http.put(f"{ORG}/skill-profile/{profile_id}", headers=HEADERS, json=profile)
-            if r.status_code not in (200, 201):
+            if r.status_code not in (200, 201, 204):
                 return _fail(r)
             return {"updated": True, "profile_id": profile_id, "skill_id": skill_id, "entry": entry}
         case AcceptedElicitation():
@@ -248,10 +263,9 @@ async def reskill_agent(
     match confirm:
         case AcceptedElicitation(data=Confirm(ok=True)):
             async with httpx.AsyncClient(timeout=15) as http:
-                got = await http.get(f"{ORG}/user/{user_id}", headers=HEADERS)
-                if got.status_code != 200:
+                user_obj, got = await _get_user(http, user_id)
+                if not user_obj:
                     return _fail(got)
-                user_obj = got.json()
                 payload = {
                     "id": user_id,
                     "organizationId": ORG_ID,
@@ -259,7 +273,7 @@ async def reskill_agent(
                     "skillProfileId": skill_profile_id,
                 }
                 r = await http.patch(f"{ORG}/user/{user_id}/reskill", headers=HEADERS, json=payload)
-            if r.status_code not in (200, 201):
+            if r.status_code not in (200, 201, 204):
                 return _fail(r)
             return {"reskilled": True, "user_id": user_id, "skill_profile_id": skill_profile_id}
         case AcceptedElicitation():

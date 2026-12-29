@@ -1,17 +1,15 @@
-# Custom WxCC Skills & Reskilling MCP Server
+# Custom WxCC MCP Server
 
-A lightweight Python `stdio` MCP server for Webex Contact Center (WxCC) that wraps the WxCC Config REST APIs for skills, Skill Profiles, and agent reskilling — with **server-side MCP Elicitation** protecting every write operation.
+A small MCP server for Webex Contact Center (WxCC), used in Lab 3 of Cisco Live LABCCT-2168. It adds what the official WxCC MCP servers cannot do yet: see which agents hold which Skill Profile, and assign a new one. Before any change, the server itself asks you to confirm.
 
 ## Tools
 
 | Tool | Type | Purpose |
 | --- | --- | --- |
-| `list_skills` | Read | List WxCC skills (`id`, `name`, `skillType`) |
-| `list_skill_profiles` | Read | List Skill Profiles (`id`, `name`, `description`) |
-| `get_skill_profile` | Read | Read full `activeSkills` and `activeEnumSkills` for a profile |
-| `list_agents` | Read | List Contact Center agents and their `skillProfileId` |
-| `add_skill_to_profile` | Write (Elicited) | Add or update a skill in an existing Skill Profile |
-| `reskill_agent` | Write (Elicited) | Assign a Skill Profile to an individual agent |
+| `list_skill_profiles` | Read | List all Skill Profiles |
+| `get_skill_profile` | Read | Show which skills one Skill Profile gives |
+| `list_agents` | Read | List agents and their current Skill Profile |
+| `reskill_agent` | Write, asks first | Give one agent a different Skill Profile |
 
 ## Quick Start
 
@@ -26,13 +24,15 @@ copy .env.example .env
 
 *(macOS / Linux: `source .venv/bin/activate` and `cp .env.example .env`.)*
 
-Fill in `ACCESS_TOKEN`, `WEBEX_ORG_ID`, and `WXCC_CONFIG_API_BASE` inside `.env`, then add the server to `.vscode/mcp.json`:
+Fill in `ACCESS_TOKEN`, `WEBEX_ORG_ID` and `WXCC_CONFIG_API_BASE` in `.env`, then add the server to `.vscode/mcp.json`:
 
 ```json
-"wxcc-custom-skills": {
+"wxcc-custom-mcp": {
   "type": "stdio",
   "command": "${workspaceFolder}/Cisco-Live-LABCCT-2027/.venv/Scripts/python.exe",
-  "args": ["wxcc_skills_mcp.py"],
+  "args": ["custom_mcp_server.py"],
   "cwd": "${workspaceFolder}/Cisco-Live-LABCCT-2027"
 }
 ```
+
+*(macOS / Linux: use `.venv/bin/python` in `command`.)*

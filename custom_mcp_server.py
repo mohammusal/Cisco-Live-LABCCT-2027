@@ -79,6 +79,10 @@ async def list_skill_profiles() -> list[dict]:
 async def get_skill_profile(skill_profile_id: str) -> dict:
     """Show which skills one WxCC Skill Profile gives to its agents."""
     profile = await wxcc("GET", f"skill-profile/{quote(skill_profile_id, safe='')}")
+    # WxCC returns only skill IDs here, so add the names.
+    names = {skill["id"]: skill.get("name") for skill in await wxcc_list("v2/skill")}
+    for skill in profile.get("activeSkills") or []:
+        skill["skillName"] = names.get(skill.get("skillId"))
     return {key: profile.get(key) for key in ("id", "name", "activeSkills", "activeEnumSkills")}
 
 

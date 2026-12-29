@@ -38,7 +38,7 @@ ERROR_HELP = {
 }
 
 # This is for the server itself. VS Code shows its tools under this name.
-mcp = MCPServer("wxcc-custom-mcp")
+mcp = MCPServer("wxcc-custom-mcp", log_level="WARNING")
 
 
 # This is for every request to WxCC, so errors are handled in one place.

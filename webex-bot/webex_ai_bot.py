@@ -22,7 +22,6 @@ from webex_bot.websockets.webex_websocket_client import DEVICE_DATA
 # This is for your settings: the .env file next to this script, and the one from Lab 3.
 def setting(file: Path, name: str) -> str:
     return (dotenv_values(file).get(name) or "").strip() or sys.exit(f"{name} is missing. Add it to {file}")
-
 BOT_ENV = Path(__file__).with_name(".env")
 BOT_TOKEN, OPENAI_KEY, OPENAI_MODEL = (setting(BOT_ENV, n) for n in ("BOT_TOKEN", "OPENAI_API_KEY", "OPENAI_MODEL"))
 WORKSPACE = Path(setting(BOT_ENV, "WORKSPACE_DIR"))
@@ -44,6 +43,7 @@ WEBEX_NOTE = """# Webex App rules (these win over everything above)
 - You cannot see calls waiting now, shifts or absences. Say so if asked, and never guess a number.
 - If asked who could cover for an agent, list every other agent with their current Skill Profile, or "none". Do not pick
   one. Add that you cannot see who is working, and that a new Skill Profile replaces the agent's current one.
+- Hours to cover are the opening hours in Business Hours, not shifts. Always look them up, and give the time zone.
 - If a tool fails, say you could not reach WxCC and to check the tokens in .vscode/mcp.json and the Lab 3 .env file."""
 
 # This is for the owner: the bot answers only the person whose token was saved in Lab 3.
@@ -101,7 +101,7 @@ class AskAgent(Command):
 def main():
     WORKSPACE.is_dir() or sys.exit(f"WORKSPACE_DIR is not a folder: {WORKSPACE}. Correct it in {BOT_ENV}")
     owner, servers = find_owner(), mcp_servers()
-    command = AskAgent(delete_previous_message=True)  # Removes "Checking..." once the answer is ready.
+    command = AskAgent()
     threading.Thread(target=command.loop.run_forever, daemon=True).start()
     command.agent = asyncio.run_coroutine_threadsafe(build_agent(servers), command.loop).result(120)
     print("Connected: 3 MCP servers, 9 read-only tools")
